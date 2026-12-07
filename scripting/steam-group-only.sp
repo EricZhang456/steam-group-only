@@ -19,6 +19,7 @@ ConVar cvarWhitelistEnable;
 ConVar cvarWhitelistPath;
 ConVar cvarSteamGroup;
 ConVar cvarKickMessage;
+ConVar cvarIgnoreSteamGroup;
 
 public void OnPluginStart() {
     cvarEnable = CreateConVar("sm_steam_group_only_enable", "1", "Only allows Steam group members to join the server.");
@@ -29,6 +30,7 @@ public void OnPluginStart() {
     cvarKickMessage = CreateConVar("sm_steam_group_only_kick_msg", "", "Custom kick message when a user is not in the Steam group.");
     cvarWhitelistEnable = CreateConVar("sm_steam_group_only_whitelist_enable", "1", "Enables the whitelist feature.");
     cvarWhitelistPath = CreateConVar("sm_steam_group_only_whitelist_path", "configs/steam-group-only-whitelist.txt", "Path to the Steam ID whitelist.");
+    cvarIgnoreSteamGroup = CreateConVar("sm_steam_group_only_ignore_steam_group", "0", "Ignore client Steam group status.");
 
     RegAdminCmd("sm_reload_steam_group_whitelist", Cmd_WhitelistReload, ADMFLAG_CONFIG, "Reloads the Steam ID whitelist");
 
@@ -47,9 +49,7 @@ public Action Cmd_WhitelistReload(int client, int args) {
 }
 
 void LoadWhitelist() {
-    if (steamIdWhitelist.Length) {
-        steamIdWhitelist.Clear();
-    }
+    steamIdWhitelist.Clear();
 
     char whitelistPath[PLATFORM_MAX_PATH], cvarPath[PLATFORM_MAX_PATH];
     cvarWhitelistPath.GetString(cvarPath, sizeof(cvarPath));
@@ -84,6 +84,10 @@ public void OnClientPostAdminCheck(int client) {
     if (cvarWhitelistEnable.BoolValue && IsClientInWhitelist(client)) {
         return;
     }
+    if (cvarIgnoreSteamGroup.BoolValue) {
+        KickWithMsg(client);
+        return;
+    }
 
     SteamWorks_GetUserGroupStatus(client, cvarSteamGroup.IntValue);
 }
@@ -105,13 +109,7 @@ public void SteamWorks_OnClientGroupStatus(int authid, int groupid, bool isMembe
             return;
         }
 
-        char kickMsg[BASE_STR_LEN];
-        cvarKickMessage.GetString(kickMsg, sizeof(kickMsg));
-        TrimString(kickMsg);
-        if (!strlen(kickMsg)) {
-            strcopy(kickMsg, sizeof(kickMsg), "Client not in Steam group");
-        }
-        KickClient(client, kickMsg);
+        KickWithMsg(client);
     }
 }
 
@@ -141,4 +139,14 @@ bool IsClientInWhitelist(int client) {
         }
     }
     return false;
+}
+
+void KickWithMsg(int client) {
+    char kickMsg[BASE_STR_LEN];
+    cvarKickMessage.GetString(kickMsg, sizeof(kickMsg));
+    TrimString(kickMsg);
+    if (!strlen(kickMsg)) {
+        strcopy(kickMsg, sizeof(kickMsg), "Client not in Steam group");
+    }
+    KickClient(client, kickMsg);
 }
